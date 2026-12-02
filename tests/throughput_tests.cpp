@@ -45,8 +45,8 @@ void AggregatesCurrentOutput()
     secondNext["agent"] = "claude";
     Require(Poll(meter, 4, 4, {firstNext, secondNext}, {1, 2}) == 25.0,
         "Add output across agents and divide by the actual three-second interval");
-    Require(meter.Sequence() == 4 && Poll(meter, 6, 4, {}, {1, 2}) == 0.0, "Unchanged streams report zero");
-    Require(Poll(meter, 8, 5, {}, {}) == 0.0, "Discard evicted routes");
+    Require(meter.Sequence() == 4 && Poll(meter, 6, 4, {}, {1, 2}) == 15.0, "A silent interval contributes time only");
+    Require(Poll(meter, 8, 5, {}, {}) == 75.0 / 7, "Use the combined duration even as routes are evicted");
     Require(Poll(meter, 10, 6, {Route(1, "2024-12-31T23:59:58Z", 9000, 100)}, {1}) == std::nullopt,
         "An evicted counter cannot be used as a baseline if the old route reappears");
 }
@@ -62,7 +62,26 @@ void CountsNewShortRequests()
     const auto futureContent = Route(5, "2025-01-01T00:00:00.5Z", 2500, 500, true);
     Require(Poll(meter, 2, 5, {shortDone, shortLive, oldDone, noStart, futureContent}, {1, 2, 3, 4, 5}) == 25.0,
         "Count the full estimate only for requests known to start and write inside the window");
-    Require(Poll(meter, 4, 6, {shortDone}, {1, 2}) == 0.0, "A repeated finished request is not counted again");
+    Require(Poll(meter, 4, 6, {shortDone}, {1, 2}) == 12.5, "A repeated finished request is not counted again");
+}
+
+void CountsFirstOutputAndSmoothsGaps()
+{
+    Throughput meter;
+    const char* started = "2024-12-31T23:59:57Z";
+    auto heartbeat = Route(1, started, 0, 0);
+    heartbeat["bytes"] = 12;
+    Require(!Poll(meter, 1, 2, {heartbeat, Route(2, started, 0, 0)}, {1, 2}), "Baseline two requests waiting for first output");
+    const auto first = Route(1, started, 2400, 120);
+    const auto shortDone = Route(2, started, 2600, 60, true);
+    Require(Poll(meter, 3, 4, {first, shortDone}, {1, 2}) == 90.0,
+        "Count first output after a heartbeat, including a stream that finishes before the poll");
+    const auto uncalibrated = Route(3, "2025-01-01T00:00:03.1Z", 4200, 0);
+    Require(Poll(meter, 5, 5, {uncalibrated}, {1, 2, 3}) == 45.0,
+        "An unmeasured interval does not immediately suppress measured output");
+    Require(Poll(meter, 7, 5, {}, {1, 2, 3}) == 30.0, "A burst decays across the rolling window");
+    Require(!Poll(meter, 9, 5, {}, {1, 2, 3}), "Only unmeasurable output remains after the burst expires");
+    Require(Poll(meter, 11, 6, {}, {}) == 0.0, "An idle gateway returns to zero");
 }
 
 void RejectsCalibrationJumps()
@@ -72,17 +91,18 @@ void RejectsCalibrationJumps()
     Require(!Poll(meter, 1, 1, {Route(1, old, 500, 50)}, {1}), "Prime the old stream");
     Require(Poll(meter, 3, 2, {Route(1, old, 500, 180)}, {1}) == 0.0,
         "An estimate jump without fresh content only replaces the baseline");
-    Require(Poll(meter, 5, 3, {Route(1, old, 4500, 220)}, {1}) == 20.0, "Measure against the new baseline");
-    Require(!Poll(meter, 7, 4, {Route(1, old, 6500, 100)}, {1}), "A downward recalibration is not a speed sample");
+    Require(Poll(meter, 5, 3, {Route(1, old, 4500, 220)}, {1}) == 10.0, "Measure against the new baseline");
+    Require(Poll(meter, 7, 4, {Route(1, old, 6500, 100)}, {1}) == 40.0 / 6, "A downward recalibration does not add output");
     Require(Poll(meter, 9, 5, {Route(1, old, 8500, 120)}, {1}) == 10.0, "Resume measurement after a downward correction");
-    Require(!Poll(meter, 11, 6, {Route(1, old, 10500, 600, true)}, {1}),
+    Require(Poll(meter, 11, 6, {Route(1, old, 10500, 600, true)}, {1}) == 20.0 / 6,
         "An older stream can recalibrate on completion even if a final write moved the timestamp");
-    Require(Poll(meter, 13, 6, {}, {1}) == 0.0, "The completed request is no longer active");
+    Require(Poll(meter, 13, 6, {}, {1}) == 20.0 / 6, "The completed request adds nothing while its older output is in the window");
+    Require(Poll(meter, 15, 6, {}, {1}) == 0.0, "The completed request's output ages out");
 
     meter = {};
     Require(!Poll(meter, 1, 1, {Route(1, old, 500, 0)}, {1}), "Prime a stream with no learned estimate");
     Require(!Poll(meter, 3, 2, {Route(1, old, 2500, 900)}, {1}), "A late first estimate may include older output");
-    Require(Poll(meter, 5, 3, {Route(1, old, 4500, 920)}, {1}) == 10.0, "A subsequent observed increment is usable");
+    Require(Poll(meter, 5, 3, {Route(1, old, 4500, 920)}, {1}) == 5.0, "A subsequent observed increment is usable");
 }
 
 void ResetsOnLossAndRestart()
@@ -115,6 +135,7 @@ void ResetsOnLossAndRestart()
 
 int main()
 {
+    CountsFirstOutputAndSmoothsGaps();
     AggregatesCurrentOutput();
     CountsNewShortRequests();
     RejectsCalibrationJumps();

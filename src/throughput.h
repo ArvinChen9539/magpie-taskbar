@@ -1,5 +1,6 @@
 #pragma once
 #include <ctime>
+#include <deque>
 #include <map>
 #include <optional>
 #include "route_model.h"
@@ -50,6 +51,8 @@ public:
                     const auto startedAt = EpochMs(Text(route, "time"));
                     if (startedAt > windowStart && startedAt <= current.contentAt) tokens += current.tokens;
                     else unmeasured = true;
+                } else if (previous->second.contentAt <= 0 && previous->second.tokens <= 0) {
+                    tokens += current.tokens;
                 } else if (!finished && previous->second.tokens > 0 && current.tokens >= previous->second.tokens) {
                     tokens += current.tokens - previous->second.tokens;
                 } else {
@@ -75,14 +78,31 @@ public:
         wallMs_ = now;
         process_ = process;
         sequence_ = sequence;
-        if (!ready || (tokens == 0 && unmeasured)) return {};
-        return tokens * 1000 / static_cast<double>(elapsed);
+        if (!ready) {
+            samples_.clear();
+            return {};
+        }
+        samples_.push_back({tokens, elapsed});
+        if (samples_.size() > 3) samples_.pop_front();
+        double totalTokens = 0;
+        unsigned long long totalMs = 0;
+        for (const auto& sample : samples_) {
+            totalTokens += sample.tokens;
+            totalMs += sample.elapsedMs;
+        }
+        if (totalTokens == 0 && unmeasured) return {};
+        return totalTokens * 1000 / static_cast<double>(totalMs);
     }
 
 private:
     struct Counter {
         long long tokens;
         long long contentAt;
+    };
+
+    struct Interval {
+        double tokens;
+        unsigned long long elapsedMs;
     };
 
     static long long Integer(const Json& object, const char* key)
@@ -151,6 +171,7 @@ private:
     }
 
     std::map<long long, Counter> counters_;
+    std::deque<Interval> samples_;
     long long process_ = 0;
     long long sequence_ = 0;
     long long wallMs_ = 0;
