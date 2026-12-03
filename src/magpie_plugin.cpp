@@ -174,7 +174,7 @@ private:
             try {
                 const auto trace = magpie::Get(config.port, "/v1/magpie/trace?after=" + std::to_string(throughput_.Sequence()));
                 const auto rate = throughput_.Sample(trace, GetTickCount64(), interval);
-                if (rate) next.values[ITEM_THROUGHPUT] = *rate > 0 ? magpie::Wide(magpie::FormatSpeed(*rate, true)) : L"0T/S";
+                if (rate) next.values[ITEM_THROUGHPUT] = *rate > 0 ? magpie::Wide(magpie::FormatSpeed(*rate, false)) : L"0T/S";
                 next.tooltip += L"\n全局输出速度估算：" + next.values[ITEM_THROUGHPUT] +
                     L"（所有代理，最近三个刷新间隔内的可观测输出）";
             } catch (const std::exception&) {
