@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <ctime>
 #include <deque>
 #include <map>
@@ -82,19 +83,22 @@ public:
             samples_.clear();
             return {};
         }
-        samples_.push_back({tokens, elapsed});
-        if (samples_.size() > 3) samples_.pop_front();
+        samples_.push_back({tokens, elapsed, tick});
+        while (tick - samples_.front().endTick >= windowMs) samples_.pop_front();
         double totalTokens = 0;
         unsigned long long totalMs = 0;
-        for (const auto& sample : samples_) {
-            totalTokens += sample.tokens;
-            totalMs += sample.elapsedMs;
+        for (auto sample = samples_.rbegin(); sample != samples_.rend() && totalMs < windowMs; ++sample) {
+            const auto coveredMs = std::min(sample->elapsedMs, windowMs - totalMs);
+            totalTokens += sample->tokens * (static_cast<double>(coveredMs) / sample->elapsedMs);
+            totalMs += coveredMs;
         }
         if (totalTokens == 0 && unmeasured) return {};
         return totalTokens * 1000 / static_cast<double>(totalMs);
     }
 
 private:
+    static constexpr unsigned long long windowMs = 30000;
+
     struct Counter {
         long long tokens;
         long long contentAt;
@@ -103,6 +107,7 @@ private:
     struct Interval {
         double tokens;
         unsigned long long elapsedMs;
+        unsigned long long endTick;
     };
 
     static long long Integer(const Json& object, const char* key)

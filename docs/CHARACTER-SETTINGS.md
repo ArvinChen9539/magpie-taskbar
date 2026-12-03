@@ -35,7 +35,7 @@ ThroughputCharacters=11
 | --- | --- | --- |
 | Magpie Agent | `AGT: ` | 最新活动请求的 agent 名称，大写显示；空闲时显示最近完成请求的 agent，缺失显示 `-`。AgentCharacters 控制长度，默认 10，最大 100 |
 | Magpie Output Speed | `TPS: ` | 当前模型最近 5 条有效请求的令牌加权平均输出速度，如 `152.3T/S`；计时从首个令牌到请求结束。小样本、集中返回、超过 1000 T/S 及隐藏思考缺少计数的请求不参与计算；有效样本不足 3 条标记 `~`。没有有效样本显示 `-`。悬停列出样本数、单条范围及排除原因。SpeedCharacters 默认 9，最大 20 |
-| Magpie 全局输出速度 | `TOTAL: ` | 最近三个刷新间隔内跨代理和模型合计的可观测输出速度估算值，如 `152.3T/S`。`0T/S` 表示没有计入输出且最新采样可用，`-` 表示缺少可用采样。ThroughputCharacters 默认 11，范围 1–20 |
+| Magpie 全局输出速度 | `TOTAL: ` | 最近 30 秒内跨代理和模型合计的每秒平均输出估算值，如 `152.3T/S`。`0T/S` 表示没有计入输出且最新采样可用，`-` 表示缺少可用采样。ThroughputCharacters 默认 11，范围 1–20 |
 | Magpie Group | `GRP: ` | 分组调用显示大写分组名；直接指定模型显示 `DIRECT`；请求信息或分组名缺失时显示 `-`。有活动请求时取最新活动请求，空闲时取最近完成请求 |
 | Magpie Quota | `QTA: ` | `/v1/magpie/quotas?kept=1` 中最近使用的账号；有限额窗口时显示用量最高的窗口，如 `WEEK 72%`；否则显示余额 |
 | Magpie Status | `STS: ` | 当前连接及活动请求状态：`OK`、`FALLBACK`、`ERR 429` 或 `OFFLINE`，历史失败不影响当前状态；历史结果见悬停 |

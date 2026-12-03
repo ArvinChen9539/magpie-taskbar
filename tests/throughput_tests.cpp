@@ -47,7 +47,7 @@ void AggregatesCurrentOutput()
         "Add output across agents and divide by the actual three-second interval");
     Require(meter.Sequence() == 4 && Poll(meter, 6, 4, {}, {1, 2}) == 15.0, "A silent interval contributes time only");
     Require(Poll(meter, 8, 5, {}, {}) == 75.0 / 7, "Use the combined duration even as routes are evicted");
-    Require(Poll(meter, 10, 6, {Route(1, "2024-12-31T23:59:58Z", 9000, 100)}, {1}) == std::nullopt,
+    Require(Poll(meter, 10, 6, {Route(1, "2024-12-31T23:59:58Z", 9000, 100)}, {1}) == 75.0 / 9,
         "An evicted counter cannot be used as a baseline if the old route reappears");
 }
 
@@ -80,8 +80,13 @@ void CountsFirstOutputAndSmoothsGaps()
     Require(Poll(meter, 5, 5, {uncalibrated}, {1, 2, 3}) == 45.0,
         "An unmeasured interval does not immediately suppress measured output");
     Require(Poll(meter, 7, 5, {}, {1, 2, 3}) == 30.0, "A burst decays across the rolling window");
-    Require(!Poll(meter, 9, 5, {}, {1, 2, 3}), "Only unmeasurable output remains after the burst expires");
-    Require(Poll(meter, 11, 6, {}, {}) == 0.0, "An idle gateway returns to zero");
+    for (unsigned second = 9; second <= 31; second += 2) {
+        Require(Poll(meter, second, 5, {}, {1, 2, 3}) == 180.0 / (second - 1),
+            "Keep measured output over short pauses and use the elapsed time until the window fills");
+    }
+    Require(Poll(meter, 32, 5, {}, {1, 2, 3}) == 3.0, "Prorate the sample that overlaps the 30-second cutoff");
+    Require(!Poll(meter, 33, 5, {}, {1, 2, 3}), "Only unmeasurable output remains after the burst expires");
+    Require(Poll(meter, 35, 6, {}, {}) == 0.0, "An idle gateway returns to zero");
 }
 
 void RejectsCalibrationJumps()
@@ -93,11 +98,10 @@ void RejectsCalibrationJumps()
         "An estimate jump without fresh content only replaces the baseline");
     Require(Poll(meter, 5, 3, {Route(1, old, 4500, 220)}, {1}) == 10.0, "Measure against the new baseline");
     Require(Poll(meter, 7, 4, {Route(1, old, 6500, 100)}, {1}) == 40.0 / 6, "A downward recalibration does not add output");
-    Require(Poll(meter, 9, 5, {Route(1, old, 8500, 120)}, {1}) == 10.0, "Resume measurement after a downward correction");
-    Require(Poll(meter, 11, 6, {Route(1, old, 10500, 600, true)}, {1}) == 20.0 / 6,
+    Require(Poll(meter, 9, 5, {Route(1, old, 8500, 120)}, {1}) == 60.0 / 8, "Resume measurement after a downward correction");
+    Require(Poll(meter, 11, 6, {Route(1, old, 10500, 600, true)}, {1}) == 60.0 / 10,
         "An older stream can recalibrate on completion even if a final write moved the timestamp");
-    Require(Poll(meter, 13, 6, {}, {1}) == 20.0 / 6, "The completed request adds nothing while its older output is in the window");
-    Require(Poll(meter, 15, 6, {}, {1}) == 0.0, "The completed request's output ages out");
+    Require(Poll(meter, 13, 6, {}, {1}) == 60.0 / 12, "The completed request adds nothing while its older output is in the window");
 
     meter = {};
     Require(!Poll(meter, 1, 1, {Route(1, old, 500, 0)}, {1}), "Prime a stream with no learned estimate");
