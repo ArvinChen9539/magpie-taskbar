@@ -176,7 +176,7 @@ private:
                 const auto rate = throughput_.Sample(trace, GetTickCount64(), interval);
                 if (rate) next.values[ITEM_THROUGHPUT] = *rate > 0 ? magpie::Wide(magpie::FormatSpeed(*rate, false)) : L"0T/S";
                 next.tooltip += L"\n全局输出速度估算：" + next.values[ITEM_THROUGHPUT] +
-                    L"（所有代理，最近 30 秒内的每秒平均输出）";
+                    L"（所有代理，按最新采样计算，短暂无新增可计输出时保留上次读数）";
             } catch (const std::exception&) {
                 throughput_ = {};
                 next.tooltip += L"\n全局输出速度估算不可用";

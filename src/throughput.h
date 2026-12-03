@@ -1,7 +1,5 @@
 #pragma once
-#include <algorithm>
 #include <ctime>
-#include <deque>
 #include <map>
 #include <optional>
 #include "route_model.h"
@@ -80,34 +78,26 @@ public:
         process_ = process;
         sequence_ = sequence;
         if (!ready) {
-            samples_.clear();
+            lastReading_.reset();
             return {};
         }
-        samples_.push_back({tokens, elapsed, tick});
-        while (tick - samples_.front().endTick >= windowMs) samples_.pop_front();
-        double totalTokens = 0;
-        unsigned long long totalMs = 0;
-        for (auto sample = samples_.rbegin(); sample != samples_.rend() && totalMs < windowMs; ++sample) {
-            const auto coveredMs = std::min(sample->elapsedMs, windowMs - totalMs);
-            totalTokens += sample->tokens * (static_cast<double>(coveredMs) / sample->elapsedMs);
-            totalMs += coveredMs;
-        }
-        if (totalTokens == 0 && unmeasured) return {};
-        return totalTokens * 1000 / static_cast<double>(totalMs);
+        if (tokens > 0) lastReading_ = Reading{tokens * 1000 / static_cast<double>(elapsed), tick};
+        if (lastReading_ && tick - lastReading_->tick < holdMs) return lastReading_->rate;
+        if (unmeasured) return {};
+        return 0.0;
     }
 
 private:
-    static constexpr unsigned long long windowMs = 30000;
+    static constexpr unsigned long long holdMs = 8000;
 
     struct Counter {
         long long tokens;
         long long contentAt;
     };
 
-    struct Interval {
-        double tokens;
-        unsigned long long elapsedMs;
-        unsigned long long endTick;
+    struct Reading {
+        double rate;
+        unsigned long long tick;
     };
 
     static long long Integer(const Json& object, const char* key)
@@ -176,7 +166,7 @@ private:
     }
 
     std::map<long long, Counter> counters_;
-    std::deque<Interval> samples_;
+    std::optional<Reading> lastReading_;
     long long process_ = 0;
     long long sequence_ = 0;
     long long wallMs_ = 0;
