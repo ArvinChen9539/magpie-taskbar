@@ -12,6 +12,7 @@
 
 namespace {
 HMODULE moduleHandle = nullptr;
+constexpr size_t PLUGIN_TOOLTIP_LIMIT = 768;
 
 using namespace magpie;
 
@@ -85,6 +86,12 @@ public:
     const wchar_t* GetTooltipInfo() override {
         thread_local std::wstring text;
         text = ReadDisplay().tooltip;
+        if (text.size() > PLUGIN_TOOLTIP_LIMIT) {
+            size_t retained = PLUGIN_TOOLTIP_LIMIT - 1;
+            if (text[retained - 1] >= 0xD800 && text[retained - 1] <= 0xDBFF) --retained;
+            text.resize(retained);
+            text += L'…';
+        }
         return text.c_str();
     }
     void OnExtenedInfo(ExtendedInfoIndex index, const wchar_t* data) override {
@@ -155,6 +162,7 @@ private:
     void Refresh() noexcept {
         unsigned interval = 2000;
         Display next;
+        std::wstring activeDetails;
         try {
             if (reload_.exchange(false)) {
                 historyAt_ = quotaAt_ = usageAt_ = 0;
@@ -209,9 +217,9 @@ private:
                 next.values[ITEM_PROVIDER] = magpie::Wide(magpie::FormatProvider(newest->provider));
                 next.values[ITEM_GROUP] = magpie::Wide(magpie::ExtractGroupName(newest->requested));
                 next.values[ITEM_AGENT] = magpie::Wide(magpie::FormatProvider(newest->agent));
-                next.tooltip += L"\n正在处理的路由（最多显示 10 条）：";
+                activeDetails = L"\n正在处理的路由（最多显示 10 条）：";
                 for (size_t index = 0; index < live.size() && index < 10; ++index)
-                    next.tooltip += L"\n---" + Details(live[index]);
+                    activeDetails += L"\n---" + Details(live[index]);
             } else if (!history_.empty()) {
                 currentModel = magpie::ModelKey(history_.front());
                 next.values[ITEM_MODEL] = magpie::Wide(magpie::RouteText(history_.front(), config.compactName));
@@ -294,6 +302,7 @@ private:
             next.values[ITEM_TOKENS] = usageTokens_;
             if (!usageDetail_.empty()) next.tooltip += L"\n" + usageDetail_;
             if (!usageError_.empty()) next.tooltip += L"\n用量获取失败：" + usageError_;
+            next.tooltip += activeDetails;
         } catch (const std::exception& error) {
             next = Display();
             next.values.fill(L"-");
